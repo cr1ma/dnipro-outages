@@ -3,14 +3,23 @@ permissions:
   contents: write
 
 on:
+  # Every 5 minutes, same cadence as the upstream project (GitHub may delay scheduled runs)
+  schedule:
+    - cron: '*/5 * * * *'
   # Allows manual trigger from the Actions tab and GitHub API
   workflow_dispatch:
+
+# Never run two pipelines at once; a new run waits for the previous one
+concurrency:
+  group: scheduled-pipeline
+  cancel-in-progress: false
 
 jobs:
   # Fetch and parse the Dnipro schedule, then commit data/dnipro.json if it changed
   fetch-and-parse:
     name: Fetch, parse and commit
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.56 cannot install Chromium on ubuntu-latest (26.04)
+    runs-on: ubuntu-24.04
     env:
       TARGET_BRANCH: main
     steps:
