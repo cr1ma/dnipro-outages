@@ -1,0 +1,101 @@
+name: Scheduled Pipeline
+permissions:
+  contents: write
+
+on:
+  # Allows manual trigger from the Actions tab and GitHub API
+  workflow_dispatch:
+
+jobs:
+  # Fetch and parse the Dnipro schedule, then commit data/dnipro.json if it changed
+  fetch-and-parse:
+    name: Fetch, parse and commit
+    runs-on: ubuntu-latest
+    env:
+      TARGET_BRANCH: main
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Cache node_modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node-modules-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-ms-playwright-${{ hashFiles('**/package-lock.json') }}
+
+      - name: Ensure Playwright Chromium is installed
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx --yes playwright install --with-deps chromium
+
+      - name: Fetch HTML (Playwright)
+        # Never fail the pipeline on fetch issues; the parser records the error status
+        run: npm run fetch || true
+
+      - name: Parse DisconSchedule.fact into data/dnipro.json
+        run: npm run parse
+
+      - name: Upload fetched HTML snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fetch-snapshots
+          path: outputs/*.html
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Commit and push data changes
+        if: github.ref_name == 'main'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Commit only when the schedule, the banner or the parse outcome changed,
+          # not when only lastUpdated / attempt counters moved
+          prev=$(mktemp)
+          git show HEAD:data/dnipro.json > "$prev" 2>/dev/null || : > "$prev"
+          changed=$(node scripts/has_changes.mjs "$prev" data/dnipro.json)
+          rm -f "$prev"
+
+          if [ "$changed" != "true" ]; then
+            echo "[INFO] No meaningful data changes — skipping commit"
+            exit 0
+          fi
+
+          git add data/dnipro.json
+          git commit -m "chore: update schedule — run #${GITHUB_RUN_ID}"
+
+          # Retry push up to 3 times
+          for attempt in 1 2 3; do
+            if git push origin HEAD:"$TARGET_BRANCH"; then
+              echo "[OK] Pushed updates to $TARGET_BRANCH"
+              exit 0
+            fi
+            echo "[WARN] Push failed (attempt $attempt). Fetching and rebasing..."
+            git fetch origin "$TARGET_BRANCH" --depth=1
+            git rebase "origin/$TARGET_BRANCH" || true
+            sleep $((attempt*2))
+          done
+
+          echo "[ERROR] Failed to push changes after retries" >&2
+          exit 1

@@ -1,0 +1,30 @@
+{
+  "name": "dnipro-outages",
+  "version": "1.0.0",
+  "description": "Автоматичне збирання та парсинг графіків планових/аварійних відключень електроенергії для Дніпра та області у JSON.",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cr1ma/dnipro-outages.git"
+  },
+  "homepage": "https://github.com/cr1ma/dnipro-outages",
+  "bugs": {
+    "url": "https://github.com/cr1ma/dnipro-outages/issues"
+  },
+  "author": "cr1ma (https://github.com/cr1ma)",
+  "contributors": [
+    "Alexander Tartmin (https://github.com/Baskerville42) — автор оригінального проєкту outage-data-ua"
+  ],
+  "scripts": {
+    "fetch": "node scripts/fetch.mjs",
+    "parse": "node scripts/parse_fact.js --region dnipro --in outputs/dnipro.html --out data/dnipro.json --pretty"
+  },
+  "keywords": [],
+  "devDependencies": {
+    "playwright": "^1.56.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
