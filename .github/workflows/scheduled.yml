@@ -3,10 +3,9 @@ permissions:
   contents: write
 
 on:
-  # Every 5 minutes, same cadence as the upstream project (GitHub may delay scheduled runs)
-  schedule:
-    - cron: '*/5 * * * *'
-  # Allows manual trigger from the Actions tab and GitHub API
+  # No built-in schedule: GitHub's cron proved unreliable (runs never fired), so an
+  # external cron calls the workflow_dispatch API every 5 minutes. Also allows a
+  # manual trigger from the Actions tab.
   workflow_dispatch:
 
 # Never run two pipelines at once; a new run waits for the previous one
