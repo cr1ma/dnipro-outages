@@ -8,6 +8,20 @@
 
 ---
 
+## Де взяти дані
+
+Актуальний JSON доступний за прямим посиланням (без авторизації):
+
+**https://raw.githubusercontent.com/cr1ma/dnipro-outages/main/data/dnipro.json**
+
+```sh
+curl -s https://raw.githubusercontent.com/cr1ma/dnipro-outages/main/data/dnipro.json
+```
+
+Файл оновлюється автоматично, щойно графік на сайті змінюється. GitHub кешує відповідь приблизно на 5 хвилин, тож нові дані можуть з’явитися з невеликою затримкою.
+
+---
+
 ## Формат даних
 Дані регіону зберігаються у файлі `data/dnipro.json`. Базова структура (скорочено):
 
