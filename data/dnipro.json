@@ -1,6 +1,6 @@
 {
   "regionId": "dnipro",
-  "lastUpdated": "2026-12-07T22:02:29.586Z",
+  "lastUpdated": "2026-12-08T06:32:25.633Z",
   "fact": {
     "data": {
       "1796680800": {
@@ -117,9 +117,9 @@
           "6": "yes",
           "7": "no",
           "8": "first",
-          "9": "yes",
-          "10": "yes",
-          "11": "yes",
+          "9": "no",
+          "10": "no",
+          "11": "first",
           "12": "yes",
           "13": "yes",
           "14": "no",
@@ -181,9 +181,9 @@
           "18": "no",
           "19": "no",
           "20": "no",
-          "21": "yes",
-          "22": "yes",
-          "23": "yes",
+          "21": "no",
+          "22": "no",
+          "23": "first",
           "24": "yes"
         },
         "GPV16.1": {
@@ -235,8 +235,8 @@
           "20": "no",
           "21": "no",
           "22": "no",
-          "23": "first",
-          "24": "yes"
+          "23": "no",
+          "24": "no"
         },
         "GPV18.1": {
           "1": "yes",
@@ -273,9 +273,9 @@
           "6": "no",
           "7": "no",
           "8": "first",
-          "9": "yes",
-          "10": "yes",
-          "11": "yes",
+          "9": "no",
+          "10": "no",
+          "11": "first",
           "12": "yes",
           "13": "yes",
           "14": "no",
@@ -474,7 +474,7 @@
         }
       }
     },
-    "update": "07.12.2026 21:56",
+    "update": "08.12.2026 08:30",
     "today": 1796680800
   },
   "preset": {
@@ -7303,19 +7303,19 @@
         }
       }
     },
-    "updateFact": "07.12.2026 21:56"
+    "updateFact": "08.12.2026 08:30"
   },
   "lastUpdateStatus": {
     "status": "parsed",
     "ok": true,
     "code": 200,
     "message": null,
-    "at": "2026-12-07T22:02:29.586Z",
-    "attempt": 59502
+    "at": "2026-12-08T06:32:25.633Z",
+    "attempt": 59503
   },
   "meta": {
     "schemaVersion": "1.0.0",
-    "contentHash": "53e491cb8f9465f4ba7f31335d7aaf8b8596f333c8cb3bae41b7a111bb5277b2"
+    "contentHash": "cf64836ebf2cca8bea62196c530c8baf03610a9aa5ebe476e3d7b68297b4c4ef"
   },
   "regionAffiliation": "Дніпро та обл."
 }
