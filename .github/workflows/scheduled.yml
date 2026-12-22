@@ -61,6 +61,8 @@ jobs:
 
       - name: Upload fetched HTML snapshots
         if: always()
+        # Debug-only artifact: a failed upload must not block the data commit
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: fetch-snapshots
