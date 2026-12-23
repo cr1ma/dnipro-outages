@@ -1,6 +1,6 @@
 {
   "regionId": "dnipro",
-  "lastUpdated": "2026-12-23T07:02:22.832Z",
+  "lastUpdated": "2026-12-23T07:17:27.161Z",
   "fact": {
     "data": {
       "1797976800": {
@@ -40,10 +40,10 @@
           "7": "yes",
           "8": "yes",
           "9": "second",
-          "10": "no",
-          "11": "no",
-          "12": "no",
-          "13": "first",
+          "10": "yes",
+          "11": "yes",
+          "12": "yes",
+          "13": "yes",
           "14": "yes",
           "15": "yes",
           "16": "yes",
@@ -66,10 +66,10 @@
           "7": "yes",
           "8": "yes",
           "9": "second",
-          "10": "no",
-          "11": "no",
-          "12": "no",
-          "13": "first",
+          "10": "yes",
+          "11": "yes",
+          "12": "yes",
+          "13": "yes",
           "14": "yes",
           "15": "yes",
           "16": "yes",
@@ -92,10 +92,10 @@
           "7": "yes",
           "8": "yes",
           "9": "second",
-          "10": "no",
-          "11": "no",
-          "12": "no",
-          "13": "first",
+          "10": "yes",
+          "11": "yes",
+          "12": "yes",
+          "13": "yes",
           "14": "yes",
           "15": "yes",
           "16": "yes",
@@ -457,9 +457,9 @@
           "8": "yes",
           "9": "yes",
           "10": "yes",
-          "11": "no",
-          "12": "no",
-          "13": "no",
+          "11": "yes",
+          "12": "yes",
+          "13": "second",
           "14": "no",
           "15": "no",
           "16": "no",
@@ -474,7 +474,7 @@
         }
       }
     },
-    "update": "22.12.2026 22:59",
+    "update": "23.12.2026 09:15",
     "today": 1797976800
   },
   "preset": {
@@ -7303,19 +7303,19 @@
         }
       }
     },
-    "updateFact": "22.12.2026 22:59"
+    "updateFact": "23.12.2026 09:15"
   },
   "lastUpdateStatus": {
     "status": "parsed",
     "ok": true,
     "code": 200,
     "message": null,
-    "at": "2026-12-23T07:02:22.832Z",
-    "attempt": 59574
+    "at": "2026-12-23T07:17:27.161Z",
+    "attempt": 59575
   },
   "meta": {
     "schemaVersion": "1.0.0",
-    "contentHash": "d0e83c9f43fc287859a2dffbb5bba3bd2b0ae1acdd027c42aaa316c450cc3922"
+    "contentHash": "a655133ba9c0c3f8c45321ed3fca33e7a9199856684f0009396dcc0eb3d574a9"
   },
   "regionAffiliation": "Дніпро та обл."
 }
