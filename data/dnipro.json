@@ -7306,12 +7306,12 @@
     "updateFact": "27.12.2026 00:20"
   },
   "lastUpdateStatus": {
-    "status": "parsed",
-    "ok": true,
-    "code": 200,
-    "message": null,
-    "at": "2026-12-27T16:07:19.704Z",
-    "attempt": 59622
+    "status": "error",
+    "ok": false,
+    "code": 422,
+    "message": "Marker `DisconSchedule.fact =` not found in outputs/dnipro.html",
+    "at": "2026-12-27T18:17:31.061Z",
+    "attempt": 59623
   },
   "meta": {
     "schemaVersion": "1.0.0",
