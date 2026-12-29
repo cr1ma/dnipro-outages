@@ -1,6 +1,6 @@
 {
   "regionId": "dnipro",
-  "lastUpdated": "2026-12-29T12:57:23.610Z",
+  "lastUpdated": "2026-12-29T14:32:28.451Z",
   "fact": {
     "data": {
       "1798495200": {
@@ -179,8 +179,8 @@
           "16": "yes",
           "17": "yes",
           "18": "yes",
-          "19": "second",
-          "20": "no",
+          "19": "yes",
+          "20": "yes",
           "21": "yes",
           "22": "yes",
           "23": "yes",
@@ -336,7 +336,7 @@
           "17": "no",
           "18": "no",
           "19": "no",
-          "20": "no",
+          "20": "yes",
           "21": "yes",
           "22": "yes",
           "23": "yes",
@@ -474,7 +474,7 @@
         }
       }
     },
-    "update": "29.12.2026 14:49",
+    "update": "29.12.2026 16:31",
     "today": 1798495200
   },
   "preset": {
@@ -7303,19 +7303,19 @@
         }
       }
     },
-    "updateFact": "29.12.2026 14:49"
+    "updateFact": "29.12.2026 16:31"
   },
   "lastUpdateStatus": {
     "status": "parsed",
     "ok": true,
     "code": 200,
     "message": null,
-    "at": "2026-12-29T12:57:23.610Z",
-    "attempt": 59637
+    "at": "2026-12-29T14:32:28.451Z",
+    "attempt": 59638
   },
   "meta": {
     "schemaVersion": "1.0.0",
-    "contentHash": "c9e6608c26b4d69bc7a0ff64a8b1450b189d03b73db12dd87405f126a5b326d2"
+    "contentHash": "e367638a425f1f081cbb89b81d115de3af7e503a9a48ee175588a89f46f08f16"
   },
   "regionAffiliation": "Дніпро та обл."
 }
