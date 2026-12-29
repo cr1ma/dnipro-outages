@@ -1,6 +1,6 @@
 {
   "regionId": "dnipro",
-  "lastUpdated": "2026-12-28T22:02:40.234Z",
+  "lastUpdated": "2026-12-29T04:37:27.021Z",
   "fact": {
     "data": {
       "1798495200": {
@@ -7306,12 +7306,12 @@
     "updateFact": "28.12.2026 22:11"
   },
   "lastUpdateStatus": {
-    "status": "error",
-    "ok": false,
-    "code": 422,
-    "message": "Marker `DisconSchedule.fact =` not found in outputs/dnipro.html",
-    "at": "2026-12-29T04:27:31.989Z",
-    "attempt": 59634
+    "status": "parsed",
+    "ok": true,
+    "code": 200,
+    "message": null,
+    "at": "2026-12-29T04:37:27.021Z",
+    "attempt": 59635
   },
   "meta": {
     "schemaVersion": "1.0.0",
