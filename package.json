@@ -18,7 +18,8 @@
   ],
   "scripts": {
     "fetch": "node scripts/fetch.mjs",
-    "parse": "node scripts/parse_fact.js --region dnipro --in outputs/dnipro.html --out data/dnipro.json --pretty"
+    "parse": "node scripts/parse_fact.js --region dnipro --in outputs/dnipro.html --out data/dnipro.json --pretty",
+    "fallback": "node scripts/fallback.mjs data/dnipro.json"
   },
   "keywords": [],
   "devDependencies": {

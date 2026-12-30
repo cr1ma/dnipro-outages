@@ -59,6 +59,12 @@ jobs:
       - name: Parse DisconSchedule.fact into data/dnipro.json
         run: npm run parse
 
+      - name: Use the backup source if DTEK was unavailable
+        # No-op after a successful parse; on any problem the error status stays as is
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run fallback || true
+
       - name: Upload fetched HTML snapshots
         if: always()
         # Debug-only artifact: a failed upload must not block the data commit
