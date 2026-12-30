@@ -7,7 +7,8 @@
 //   GITHUB_TOKEN   # optional, only raises the api.github.com rate limit
 //
 // Source: https://github.com/chaichuk/UA-power-outages-monitor collects the same DTEK schedule
-// and commits it to GitHub every 5 minutes. A region it failed to read is absent from its file.
+// and commits it to GitHub every 5 minutes. A region it failed to read is absent from its file, which
+// happens about once an hour, so earlier runs are tried too while they are fresh enough.
 //
 // Notes:
 // - Only `fact` is replaced. The source has no weekly template, so the last DTEK `preset` is kept.
@@ -26,7 +27,8 @@ const REGIONS = ['dnipropetrovska-oblast', 'dnipro-dnem'];
 // Titles used by the source's main collector and by its cloud standby
 const RUN_COMMIT = /^(Update last-message\.json|failover: )/;
 const MAX_AGE_MS = 30 * 60_000;
-const TIMEOUT_MS = 30_000;
+const TIMEOUT_MS = 20_000;
+const ATTEMPTS = 3;
 
 const kyivFormat = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Kyiv', hourCycle: 'h23',
@@ -87,28 +89,52 @@ function buildFact(schedule, now) {
 }
 
 async function getJson(url, headers = {}) {
-  const res = await fetch(url, {
-    headers: { 'User-Agent': 'dnipro-outages', ...headers },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).host}`);
-  return res.json();
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'dnipro-outages', ...headers },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).host}`);
+      return await res.json();
+    } catch (e) {
+      if (attempt >= ATTEMPTS) throw e;
+      console.warn(`[WARN] Attempt ${attempt}/${ATTEMPTS} failed: ${e.message}`);
+      await new Promise(r => setTimeout(r, 1000 * attempt));
+    }
+  }
 }
 
-async function loadSource() {
+// Collector runs that are fresh enough, newest first
+async function listRuns(now) {
   // The file has no timestamp and may stay the same for hours, but every collector run leaves
-  // a commit (an empty one if nothing changed), so the last such commit tells how fresh it is.
-  // Reading the file at that exact commit also avoids the raw CDN cache.
+  // a commit (an empty one if nothing changed), so such commits tell how fresh it is.
   const token = process.env.GITHUB_TOKEN;
   const commits = await getJson(
     `https://api.github.com/repos/${REPO}/commits?per_page=20`,
     token ? { Authorization: `Bearer ${token}` } : {},
   );
-  const commit = commits.find(c => RUN_COMMIT.test(c.commit.message));
-  const updatedAt = Date.parse(commit?.commit?.committer?.date);
-  if (!/^[0-9a-f]{40}$/.test(commit?.sha) || !updatedAt) throw new Error('No collector run found in the backup source');
-  const body = await getJson(`https://raw.githubusercontent.com/${REPO}/${commit.sha}/${FILE}`);
-  return { body, updatedAt };
+  return commits
+    .filter(c => RUN_COMMIT.test(c.commit.message) && /^[0-9a-f]{40}$/.test(c.sha))
+    .map(c => ({ sha: c.sha, updatedAt: Date.parse(c.commit.committer.date) }))
+    .filter(run => now - run.updatedAt <= MAX_AGE_MS)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+// Use the newest run that has a complete schedule for today
+export async function fallback(record, now) {
+  const runs = await listRuns(now);
+  if (!runs.length) throw new Error(`No collector run in the last ${MAX_AGE_MS / 60_000} min`);
+  for (const { sha, updatedAt } of runs) {
+    // Reading the file at an exact commit also avoids the raw CDN cache
+    const body = await getJson(`https://raw.githubusercontent.com/${REPO}/${sha}/${FILE}`);
+    try {
+      return applyFallback(record, { body, updatedAt }, now);
+    } catch (e) {
+      console.warn(`[WARN] Run ${new Date(updatedAt).toISOString()} skipped: ${e.message}`);
+    }
+  }
+  throw new Error(`None of ${runs.length} recent runs is usable`);
 }
 
 function pickFact(body, now) {
@@ -135,9 +161,10 @@ export function applyFallback(record, { body, updatedAt }, now) {
   const sameDay = Number(record.fact?.today) === fact.today;
   const unchanged = sameDay && isDeepStrictEqual(record.fact.data, fact.data);
 
-  // A snapshot taken before our last DTEK read may still hold the previous version
-  if (sameDay && !unchanged && !record.meta?.source && updatedAt <= Date.parse(record.lastUpdated)) {
-    throw new Error('Backup is older than the last DTEK data');
+  // A run older than the stored data may still hold the previous version of the schedule
+  const storedAt = Date.parse(record.meta?.source?.updatedAt ?? record.lastUpdated);
+  if (sameDay && !unchanged && updatedAt <= storedAt) {
+    throw new Error('Backup is older than the stored data');
   }
 
   const at = new Date(now).toISOString();
@@ -179,7 +206,7 @@ async function main() {
     console.log('[INFO] DTEK data is fine, fallback not needed');
     return;
   }
-  const { result, id, unchanged } = applyFallback(record, await loadSource(), Date.now());
+  const { result, id, unchanged } = await fallback(record, Date.now());
   fs.writeFileSync(`${file}.tmp`, JSON.stringify(result, null, 2));
   fs.renameSync(`${file}.tmp`, file);
   const days = Object.entries(result.fact.data).map(([k, g]) => `${kyivParts(k * 1000).date}: ${Object.keys(g).length} groups`);
