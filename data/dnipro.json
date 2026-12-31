@@ -1,6 +1,6 @@
 {
   "regionId": "dnipro",
-  "lastUpdated": "2026-12-31T13:32:30.796Z",
+  "lastUpdated": "2026-12-31T15:02:35.344Z",
   "fact": {
     "data": {
       "1798668000": {
@@ -103,10 +103,10 @@
           "18": "no",
           "19": "no",
           "20": "no",
-          "21": "yes",
-          "22": "yes",
-          "23": "yes",
-          "24": "yes"
+          "21": "no",
+          "22": "no",
+          "23": "no",
+          "24": "first"
         },
         "GPV13.1": {
           "1": "no",
@@ -314,7 +314,7 @@
           "21": "no",
           "22": "no",
           "23": "no",
-          "24": "first"
+          "24": "no"
         },
         "GPV4.1": {
           "1": "no",
@@ -360,9 +360,9 @@
           "15": "no",
           "16": "no",
           "17": "first",
-          "18": "yes",
-          "19": "yes",
-          "20": "yes",
+          "18": "no",
+          "19": "no",
+          "20": "no",
           "21": "yes",
           "22": "yes",
           "23": "yes",
@@ -7310,17 +7310,17 @@
     "ok": true,
     "code": 200,
     "message": "DTEK unavailable (Marker `DisconSchedule.fact =` not found in outputs/dnipro.html), schedule taken from chaichuk/UA-power-outages-monitor",
-    "at": "2026-12-31T13:32:30.796Z",
-    "attempt": 59662
+    "at": "2026-12-31T15:02:35.344Z",
+    "attempt": 59663
   },
   "meta": {
     "schemaVersion": "1.0.0",
-    "contentHash": "dfd5f758278f73ab825f7875ef6391b0e44c577f1df897f6f01056090870f5a9",
+    "contentHash": "32d7338bca8f9492f48894cd9fa86cf76b18ce76ecc8a626e7204774a2ef0ee9",
     "source": {
       "name": "chaichuk/UA-power-outages-monitor",
       "url": "https://github.com/chaichuk/UA-power-outages-monitor",
       "region": "dnipropetrovska-oblast",
-      "updatedAt": "2026-12-31T13:30:43.000Z"
+      "updatedAt": "2026-12-31T15:00:41.000Z"
     }
   },
   "regionAffiliation": "Дніпро та обл."
