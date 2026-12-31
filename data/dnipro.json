@@ -1,6 +1,6 @@
 {
   "regionId": "dnipro",
-  "lastUpdated": "2026-12-31T06:42:32.507Z",
+  "lastUpdated": "2026-12-31T07:22:45.467Z",
   "fact": {
     "data": {
       "1798668000": {
@@ -118,10 +118,10 @@
           "7": "yes",
           "8": "yes",
           "9": "yes",
-          "10": "no",
-          "11": "no",
-          "12": "no",
-          "13": "no",
+          "10": "yes",
+          "11": "yes",
+          "12": "yes",
+          "13": "yes",
           "14": "yes",
           "15": "yes",
           "16": "yes",
@@ -173,11 +173,11 @@
           "10": "yes",
           "11": "yes",
           "12": "yes",
-          "13": "second",
-          "14": "no",
-          "15": "no",
-          "16": "no",
-          "17": "first",
+          "13": "yes",
+          "14": "yes",
+          "15": "yes",
+          "16": "yes",
+          "17": "yes",
           "18": "yes",
           "19": "yes",
           "20": "yes",
@@ -255,10 +255,10 @@
           "14": "yes",
           "15": "yes",
           "16": "yes",
-          "17": "no",
-          "18": "no",
-          "19": "no",
-          "20": "no",
+          "17": "yes",
+          "18": "yes",
+          "19": "yes",
+          "20": "yes",
           "21": "yes",
           "22": "yes",
           "23": "yes",
@@ -7310,17 +7310,17 @@
     "ok": true,
     "code": 200,
     "message": "DTEK unavailable (Marker `DisconSchedule.fact =` not found in outputs/dnipro.html), schedule taken from chaichuk/UA-power-outages-monitor",
-    "at": "2026-12-31T06:42:32.507Z",
-    "attempt": 59660
+    "at": "2026-12-31T07:22:45.467Z",
+    "attempt": 59661
   },
   "meta": {
     "schemaVersion": "1.0.0",
-    "contentHash": "6e2be4e9709d8ad7216d22414177c3acd41a734ba0b005f406321bfd6accbb02",
+    "contentHash": "af853aafc00906cdd79d282d7288b589f611e8df04a69c690434326f36dba618",
     "source": {
       "name": "chaichuk/UA-power-outages-monitor",
       "url": "https://github.com/chaichuk/UA-power-outages-monitor",
       "region": "dnipropetrovska-oblast",
-      "updatedAt": "2026-12-31T06:40:40.000Z"
+      "updatedAt": "2026-12-31T07:20:39.000Z"
     }
   },
   "regionAffiliation": "Дніпро та обл."
