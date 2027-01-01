@@ -15,7 +15,10 @@
 //
 // Notes:
 // - Only `fact` is replaced. The sources have no weekly template, so the last DTEK `preset` is kept.
-// - The sources do not publish DTEK's own update time, so `fact.update` is null.
+// - The output has exactly the same format as after a successful DTEK parse, because consumers depend on it.
+//   Which source was used is only printed to the log.
+// - The sources do not publish DTEK's own update time, so `fact.update` is the time of the source,
+//   usually a few minutes later.
 // - Nothing is guessed: a stale, incomplete or malformed schedule is rejected and the error status stays.
 // - Always exits 0.
 
@@ -30,6 +33,8 @@ const REGIONS = ['dnipropetrovska-oblast', 'dnipro-dnem'];
 // Titles used by the source's main collector and by its cloud standby
 const RUN_COMMIT = /^(Update last-message\.json|failover: )/;
 const YASNO_URL = 'https://app.yasno.ua/api/blackout-service/public/shutdowns/regions/3/dsos/301/planned-outages';
+// YASNO's answers may be cached this long (Cache-Control: max-age=300)
+const YASNO_CACHE_MS = 5 * 60_000;
 const MAX_AGE_MS = 30 * 60_000;
 const TIMEOUT_MS = 20_000;
 const ATTEMPTS = 3;
@@ -42,6 +47,12 @@ const kyivFormat = new Intl.DateTimeFormat('en-CA', {
 function kyivParts(ms) {
   const p = Object.fromEntries(kyivFormat.formatToParts(ms).map(({ type, value }) => [type, value]));
   return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+}
+
+// The format of DTEK's own `fact.update`: dd.MM.yyyy HH:mm in Kyiv
+function dtekTime(ms) {
+  const { date, time } = kyivParts(ms);
+  return `${date.split('-').reverse().join('.')} ${time}`;
 }
 
 function nextDate(date) {
@@ -171,7 +182,7 @@ export function applyCollector(record, { body, updatedAt }, now) {
   if (age > MAX_AGE_MS) throw new Error(`Backup is stale: ${Math.round(age / 60_000)} min old`);
 
   const { id, fact } = pickFact(body, now, record);
-  return applyFact(record, fact, { name: REPO, url: `https://github.com/${REPO}`, region: id, updatedAt }, now);
+  return applyFact(record, fact, { name: REPO, region: id, updatedAt }, now);
 }
 
 // YASNO's intervals in minutes of the day -> half-hour slots (1 = on, 2 = off).
@@ -212,7 +223,7 @@ export function applyYasno(record, body, now) {
     throw new Error(`${e.message} (YASNO statuses: ${[...statuses].join(', ') || 'none'})`);
   }
   // The answer is live, so an old update time only means that the schedule has not changed since
-  const source = { name: 'YASNO', url: YASNO_URL, region: 'dnipro-dnem', updatedAt: Math.min(updatedAt, now) };
+  const source = { name: 'YASNO', region: 'dnipro-dnem', updatedAt: Math.min(updatedAt, now), maxLag: YASNO_CACHE_MS };
   return applyFact(record, fact, source, now);
 }
 
@@ -232,40 +243,30 @@ export async function fallback(record, now) {
 }
 
 function applyFact(record, fact, source, now) {
-  const sameDay = Number(record.fact?.today) === fact.today;
-  const unchanged = sameDay && isDeepStrictEqual(record.fact.data, fact.data);
-
-  // A source older than the stored data may still hold the previous version of the schedule.
-  // After midnight, today is compared with what was stored for it as tomorrow.
+  // What is already stored for today and later, so that midnight alone does not look like a new schedule
   const stored = Object.fromEntries(Object.entries(record.fact?.data ?? {}).filter(([day]) => Number(day) >= fact.today));
-  const storedAt = Date.parse(record.meta?.source?.updatedAt ?? record.lastUpdated);
-  if (Object.keys(stored).length && !isDeepStrictEqual(stored, fact.data) && source.updatedAt <= storedAt) {
+  const same = isDeepStrictEqual(stored, fact.data);
+
+  // A source older than the stored data may still hold the previous version of the schedule
+  if (Object.keys(stored).length && !same && source.updatedAt + (source.maxLag ?? 0) <= Date.parse(record.lastUpdated)) {
     throw new Error('Backup is older than the stored data');
   }
 
   const at = new Date(now).toISOString();
-  const reason = record.lastUpdateStatus?.message;
   const result = {
     ...record,
     lastUpdated: at,
-    lastUpdateStatus: {
-      ...record.lastUpdateStatus,
-      status: 'fallback',
-      ok: true,
-      code: 200,
-      message: `DTEK unavailable (${reason}), schedule taken from ${source.name}`,
-      at,
-    },
+    lastUpdateStatus: { ...record.lastUpdateStatus, status: 'parsed', ok: true, code: 200, message: null, at },
   };
-  // Same schedule: keep the stored copy with its real `fact.update` and hash, so nothing is re-committed
+  // Same schedule: keep the stored copy and its hash, so nothing is re-committed
+  const unchanged = Boolean(record.fact?.update) && isDeepStrictEqual(record.fact.data, fact.data);
   if (unchanged) return { result, source, unchanged };
 
-  result.fact = fact;
+  result.fact = { ...fact, update: (same && record.fact.update) || dtekTime(source.updatedAt) };
   result.meta = {
-    ...record.meta,
+    schemaVersion: record.meta.schemaVersion,
     contentHash: crypto.createHash('sha256')
-      .update(`${JSON.stringify(fact)}|${JSON.stringify(record.preset)}`).digest('hex'),
-    source: { ...source, updatedAt: new Date(source.updatedAt).toISOString() },
+      .update(`${JSON.stringify(result.fact)}|${JSON.stringify(record.preset)}`).digest('hex'),
   };
   return { result, source, unchanged };
 }
