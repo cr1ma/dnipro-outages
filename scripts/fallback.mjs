@@ -6,13 +6,16 @@
 // Env:
 //   GITHUB_TOKEN   # optional, only raises the api.github.com rate limit
 //
-// Source: https://github.com/chaichuk/UA-power-outages-monitor collects the same DTEK schedule
-// and commits it to GitHub every 5 minutes. A region it failed to read is absent from its file, which
-// happens about once an hour, so earlier runs are tried too while they are fresh enough.
+// Sources, in order; the next one is asked only if the previous has nothing usable:
+// 1. https://github.com/chaichuk/UA-power-outages-monitor collects the same DTEK schedule
+//    and commits it to GitHub every 5 minutes. A region it failed to read is absent from its file, which
+//    happens about once an hour, so earlier runs are tried too while they are fresh enough.
+// 2. YASNO, the electricity supplier of the DTEK group, serves the operator's schedule as JSON.
+//    It has no hours during emergency outages.
 //
 // Notes:
-// - Only `fact` is replaced. The source has no weekly template, so the last DTEK `preset` is kept.
-// - The source does not publish DTEK's own update time, so `fact.update` is null.
+// - Only `fact` is replaced. The sources have no weekly template, so the last DTEK `preset` is kept.
+// - The sources do not publish DTEK's own update time, so `fact.update` is null.
 // - Nothing is guessed: a stale, incomplete or malformed schedule is rejected and the error status stays.
 // - Always exits 0.
 
@@ -26,6 +29,7 @@ const FILE = 'artifacts/last-message.json';
 const REGIONS = ['dnipropetrovska-oblast', 'dnipro-dnem'];
 // Titles used by the source's main collector and by its cloud standby
 const RUN_COMMIT = /^(Update last-message\.json|failover: )/;
+const YASNO_URL = 'https://app.yasno.ua/api/blackout-service/public/shutdowns/regions/3/dsos/301/planned-outages';
 const MAX_AGE_MS = 30 * 60_000;
 const TIMEOUT_MS = 20_000;
 const ATTEMPTS = 3;
@@ -73,7 +77,13 @@ function readDay(schedule, date) {
   return Object.fromEntries(groups.map(g => [`GPV${g}`, toHours(schedule[g][date], `${g} on ${date}`)]));
 }
 
-function buildFact(schedule, now) {
+// schedule: { group: { 'YYYY-MM-DD': { 'HH:MM': 1 | 2 } } }
+function buildFact(schedule, now, record) {
+  // Every group stored so far must be present, or a partial answer would silently drop some
+  const stored = Object.values(record.fact?.data ?? {}).flatMap(groups => Object.keys(groups));
+  const missing = [...new Set(stored)].filter(g => !Object.hasOwn(schedule, g.replace(/^GPV/, '')));
+  if (missing.length) throw new Error(`Missing groups: ${missing.join(', ')}`);
+
   const today = kyivParts(now).date;
   const tomorrow = nextDate(today);
   const todayKey = kyivMidnight(today);
@@ -92,13 +102,16 @@ async function getJson(url, headers = {}) {
   for (let attempt = 1; ; attempt++) {
     try {
       const res = await fetch(url, {
-        headers: { 'User-Agent': 'dnipro-outages', ...headers },
+        headers,
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).host}`);
+      if (!res.ok) {
+        // A refusal will not change in a few seconds, so it is not retried
+        throw Object.assign(new Error(`HTTP ${res.status} from ${new URL(url).host}`), { refused: res.status === 403 });
+      }
       return await res.json();
     } catch (e) {
-      if (attempt >= ATTEMPTS) throw e;
+      if (e.refused || attempt >= ATTEMPTS) throw e;
       console.warn(`[WARN] Attempt ${attempt}/${ATTEMPTS} failed: ${e.message}`);
       await new Promise(r => setTimeout(r, 1000 * attempt));
     }
@@ -122,14 +135,14 @@ async function listRuns(now) {
 }
 
 // Use the newest run that has a complete schedule for today
-export async function fallback(record, now) {
+async function fromCollector(record, now) {
   const runs = await listRuns(now);
   if (!runs.length) throw new Error(`No collector run in the last ${MAX_AGE_MS / 60_000} min`);
   for (const { sha, updatedAt } of runs) {
     // Reading the file at an exact commit also avoids the raw CDN cache
     const body = await getJson(`https://raw.githubusercontent.com/${REPO}/${sha}/${FILE}`);
     try {
-      return applyFallback(record, { body, updatedAt }, now);
+      return applyCollector(record, { body, updatedAt }, now);
     } catch (e) {
       console.warn(`[WARN] Run ${new Date(updatedAt).toISOString()} skipped: ${e.message}`);
     }
@@ -137,7 +150,7 @@ export async function fallback(record, now) {
   throw new Error(`None of ${runs.length} recent runs is usable`);
 }
 
-function pickFact(body, now) {
+function pickFact(body, now, record) {
   for (const id of REGIONS) {
     const region = body?.regions?.find(r => r.cpu === id);
     if (!region) {
@@ -145,7 +158,7 @@ function pickFact(body, now) {
       continue;
     }
     try {
-      return { id, fact: buildFact(region.schedule ?? {}, now) };
+      return { id, fact: buildFact(region.schedule ?? {}, now, record) };
     } catch (e) {
       console.warn(`[WARN] ${id}: ${e.message}`);
     }
@@ -153,17 +166,80 @@ function pickFact(body, now) {
   throw new Error('No usable schedule for today');
 }
 
-export function applyFallback(record, { body, updatedAt }, now) {
+export function applyCollector(record, { body, updatedAt }, now) {
   const age = now - updatedAt;
   if (age > MAX_AGE_MS) throw new Error(`Backup is stale: ${Math.round(age / 60_000)} min old`);
 
-  const { id, fact } = pickFact(body, now);
+  const { id, fact } = pickFact(body, now, record);
+  return applyFact(record, fact, { name: REPO, url: `https://github.com/${REPO}`, region: id, updatedAt }, now);
+}
+
+// YASNO's intervals in minutes of the day -> half-hour slots (1 = on, 2 = off).
+// A half hour that is not covered by exactly one interval of a known type stays undefined,
+// and toHours() then rejects the day.
+function yasnoSlots(intervals) {
+  const slots = {};
+  for (let m = 0; m < 1440; m += 30) {
+    const hits = intervals.filter(s => s.start < m + 30 && s.end > m);
+    const whole = hits.length === 1 && hits[0].start <= m && hits[0].end >= m + 30;
+    const time = `${String(Math.floor(m / 60)).padStart(2, '0')}:${m % 60 ? '30' : '00'}`;
+    slots[time] = whole ? { NotPlanned: 1, Definite: 2 }[hits[0].type] : undefined;
+  }
+  return slots;
+}
+
+export function applyYasno(record, body, now) {
+  const schedule = {};
+  const statuses = new Set();
+  let updatedAt = 0;
+  for (const [group, info] of Object.entries(body)) {
+    schedule[group] = {};
+    updatedAt = Math.max(updatedAt, Date.parse(info.updatedOn));
+    // Days are matched by their own date: around midnight "today" may still be yesterday
+    for (const day of [info.today, info.tomorrow]) {
+      if (!day) continue;
+      statuses.add(day.status);
+      if (day.status !== 'ScheduleApplies') continue;
+      schedule[group][kyivParts(Date.parse(day.date)).date] = yasnoSlots(day.slots);
+    }
+  }
+  if (!updatedAt) throw new Error('YASNO gave no valid update time');
+
+  let fact;
+  try {
+    fact = buildFact(schedule, now, record);
+  } catch (e) {
+    throw new Error(`${e.message} (YASNO statuses: ${[...statuses].join(', ') || 'none'})`);
+  }
+  // The answer is live, so an old update time only means that the schedule has not changed since
+  const source = { name: 'YASNO', url: YASNO_URL, region: 'dnipro-dnem', updatedAt: Math.min(updatedAt, now) };
+  return applyFact(record, fact, source, now);
+}
+
+async function fromYasno(record, now) {
+  return applyYasno(record, await getJson(YASNO_URL), now);
+}
+
+export async function fallback(record, now) {
+  for (const [name, source] of [[REPO, fromCollector], ['YASNO', fromYasno]]) {
+    try {
+      return await source(record, now);
+    } catch (e) {
+      console.warn(`[WARN] ${name} not used: ${e.message}`);
+    }
+  }
+  throw new Error('no backup source is usable');
+}
+
+function applyFact(record, fact, source, now) {
   const sameDay = Number(record.fact?.today) === fact.today;
   const unchanged = sameDay && isDeepStrictEqual(record.fact.data, fact.data);
 
-  // A run older than the stored data may still hold the previous version of the schedule
+  // A source older than the stored data may still hold the previous version of the schedule.
+  // After midnight, today is compared with what was stored for it as tomorrow.
+  const stored = Object.fromEntries(Object.entries(record.fact?.data ?? {}).filter(([day]) => Number(day) >= fact.today));
   const storedAt = Date.parse(record.meta?.source?.updatedAt ?? record.lastUpdated);
-  if (sameDay && !unchanged && updatedAt <= storedAt) {
+  if (Object.keys(stored).length && !isDeepStrictEqual(stored, fact.data) && source.updatedAt <= storedAt) {
     throw new Error('Backup is older than the stored data');
   }
 
@@ -177,26 +253,21 @@ export function applyFallback(record, { body, updatedAt }, now) {
       status: 'fallback',
       ok: true,
       code: 200,
-      message: `DTEK unavailable (${reason}), schedule taken from ${REPO}`,
+      message: `DTEK unavailable (${reason}), schedule taken from ${source.name}`,
       at,
     },
   };
   // Same schedule: keep the stored copy with its real `fact.update` and hash, so nothing is re-committed
-  if (unchanged) return { result, id, unchanged };
+  if (unchanged) return { result, source, unchanged };
 
   result.fact = fact;
   result.meta = {
     ...record.meta,
     contentHash: crypto.createHash('sha256')
       .update(`${JSON.stringify(fact)}|${JSON.stringify(record.preset)}`).digest('hex'),
-    source: {
-      name: REPO,
-      url: `https://github.com/${REPO}`,
-      region: id,
-      updatedAt: new Date(updatedAt).toISOString(),
-    },
+    source: { ...source, updatedAt: new Date(source.updatedAt).toISOString() },
   };
-  return { result, id, unchanged };
+  return { result, source, unchanged };
 }
 
 async function main() {
@@ -206,11 +277,11 @@ async function main() {
     console.log('[INFO] DTEK data is fine, fallback not needed');
     return;
   }
-  const { result, id, unchanged } = await fallback(record, Date.now());
+  const { result, source, unchanged } = await fallback(record, Date.now());
   fs.writeFileSync(`${file}.tmp`, JSON.stringify(result, null, 2));
   fs.renameSync(`${file}.tmp`, file);
   const days = Object.entries(result.fact.data).map(([k, g]) => `${kyivParts(k * 1000).date}: ${Object.keys(g).length} groups`);
-  console.log(`[OK] Fallback ${REPO} (${id}), schedule ${unchanged ? 'unchanged' : 'updated'}; ${days.join(', ')}`);
+  console.log(`[OK] Fallback ${source.name} (${source.region}), schedule ${unchanged ? 'unchanged' : 'updated'}; ${days.join(', ')}`);
 }
 
 if (import.meta.main ?? process.argv[1]?.endsWith('fallback.mjs')) {
