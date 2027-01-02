@@ -17,9 +17,9 @@
     "Alexander Tartmin (https://github.com/Baskerville42) — автор оригінального проєкту outage-data-ua"
   ],
   "scripts": {
+    "collect": "node scripts/collect.mjs data/dnipro.json",
     "fetch": "node scripts/fetch.mjs",
-    "parse": "node scripts/parse_fact.js --region dnipro --in outputs/dnipro.html --out data/dnipro.json --pretty",
-    "fallback": "node scripts/fallback.mjs data/dnipro.json"
+    "parse": "node scripts/parse_fact.js --region dnipro --in outputs/dnipro.html --out data/dnipro.json --pretty"
   },
   "keywords": [],
   "devDependencies": {

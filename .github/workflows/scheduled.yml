@@ -14,9 +14,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Fetch and parse the Dnipro schedule, then commit data/dnipro.json if it changed
-  fetch-and-parse:
-    name: Fetch, parse and commit
+  # Update the Dnipro schedule, then commit data/dnipro.json if it changed
+  collect:
+    name: Collect and commit
     runs-on: ubuntu-latest
     env:
       TARGET_BRANCH: main
@@ -30,51 +30,12 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '26'
-          cache: 'npm'
 
-      - name: Cache node_modules
-        uses: actions/cache@v6
-        with:
-          path: node_modules
-          key: ${{ runner.os }}-node-modules-${{ hashFiles('package-lock.json') }}
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Cache Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-ms-playwright-${{ hashFiles('**/package-lock.json') }}
-
-      - name: Ensure Playwright Chromium is installed
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx --yes playwright install --with-deps chromium
-
-      - name: Fetch HTML (Playwright)
-        # Never fail the pipeline on fetch issues; the parser records the error status
-        run: npm run fetch || true
-
-      - name: Parse DisconSchedule.fact into data/dnipro.json
-        run: npm run parse
-
-      - name: Use the backup source if DTEK was unavailable
-        # No-op after a successful parse; on any problem the error status stays as is
+      - name: Update data/dnipro.json
+        # Plain Node.js without dependencies. If no source is usable, the error goes into lastUpdateStatus
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: npm run fallback || true
-
-      - name: Upload fetched HTML snapshots
-        if: always()
-        # Debug-only artifact: a failed upload must not block the data commit
-        continue-on-error: true
-        uses: actions/upload-artifact@v7
-        with:
-          name: fetch-snapshots
-          path: outputs/*.html
-          retention-days: 7
-          if-no-files-found: ignore
+        run: node scripts/collect.mjs data/dnipro.json
 
       - name: Commit and push data changes
         if: github.ref_name == 'main'

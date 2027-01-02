@@ -1,7 +1,7 @@
-// Fill data/dnipro.json from a backup source when the DTEK page could not be parsed.
-// Runs after parse_fact.js and does nothing if that run succeeded, so DTEK stays the primary source.
+// Update data/dnipro.json with the current DTEK Dnipro schedule.
+// DTEK's own page is not read here: since 2026-12-29 it refuses GitHub's servers.
 // Usage:
-//   node scripts/fallback.mjs [data/dnipro.json]
+//   node scripts/collect.mjs [data/dnipro.json]
 //
 // Env:
 //   GITHUB_TOKEN   # optional, only raises the api.github.com rate limit
@@ -15,12 +15,12 @@
 //
 // Notes:
 // - Only `fact` is replaced. The sources have no weekly template, so the last DTEK `preset` is kept.
-// - The output has exactly the same format as after a successful DTEK parse, because consumers depend on it.
+// - The output has exactly the same format as parse_fact.js gives for the DTEK page, because consumers depend on it.
 //   Which source was used is only printed to the log.
 // - The sources do not publish DTEK's own update time, so `fact.update` is the time of the source,
 //   usually a few minutes later.
-// - Nothing is guessed: a stale, incomplete or malformed schedule is rejected and the error status stays.
-// - Always exits 0.
+// - Nothing is guessed: a stale, incomplete or malformed schedule is rejected. If no source is usable,
+//   the stored schedule stays and only `lastUpdateStatus` gets the error.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -165,7 +165,7 @@ function pickFact(body, now, record) {
   for (const id of REGIONS) {
     const region = body?.regions?.find(r => r.cpu === id);
     if (!region) {
-      console.warn(`[WARN] ${id}: not in the backup source`);
+      console.warn(`[WARN] ${id}: not in the source`);
       continue;
     }
     try {
@@ -179,7 +179,7 @@ function pickFact(body, now, record) {
 
 export function applyCollector(record, { body, updatedAt }, now) {
   const age = now - updatedAt;
-  if (age > MAX_AGE_MS) throw new Error(`Backup is stale: ${Math.round(age / 60_000)} min old`);
+  if (age > MAX_AGE_MS) throw new Error(`Source is stale: ${Math.round(age / 60_000)} min old`);
 
   const { id, fact } = pickFact(body, now, record);
   return applyFact(record, fact, { name: REPO, region: id, updatedAt }, now);
@@ -231,15 +231,17 @@ async function fromYasno(record, now) {
   return applyYasno(record, await getJson(YASNO_URL), now);
 }
 
-export async function fallback(record, now) {
+export async function collect(record, now) {
+  const reasons = [];
   for (const [name, source] of [[REPO, fromCollector], ['YASNO', fromYasno]]) {
     try {
       return await source(record, now);
     } catch (e) {
       console.warn(`[WARN] ${name} not used: ${e.message}`);
+      reasons.push(`${name}: ${e.message}`);
     }
   }
-  throw new Error('no backup source is usable');
+  throw new Error(`No usable schedule (${reasons.join('; ')})`);
 }
 
 function applyFact(record, fact, source, now) {
@@ -249,7 +251,7 @@ function applyFact(record, fact, source, now) {
 
   // A source older than the stored data may still hold the previous version of the schedule
   if (Object.keys(stored).length && !same && source.updatedAt + (source.maxLag ?? 0) <= Date.parse(record.lastUpdated)) {
-    throw new Error('Backup is older than the stored data');
+    throw new Error('Source is older than the stored data');
   }
 
   const at = new Date(now).toISOString();
@@ -271,24 +273,33 @@ function applyFact(record, fact, source, now) {
   return { result, source, unchanged };
 }
 
+// The status parse_fact.js writes on an error; the schedule itself is left as it was
+export function failed(record, message, now) {
+  return {
+    ...record,
+    lastUpdateStatus: {
+      ...record.lastUpdateStatus, status: 'error', ok: false, code: 422, message, at: new Date(now).toISOString(),
+    },
+  };
+}
+
 async function main() {
   const file = process.argv[2] || 'data/dnipro.json';
   const record = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (record.lastUpdateStatus?.ok) {
-    console.log('[INFO] DTEK data is fine, fallback not needed');
-    return;
+  record.lastUpdateStatus.attempt += 1;
+  const now = Date.now();
+  let output;
+  try {
+    const { result, source, unchanged } = await collect(record, now);
+    output = result;
+    const days = Object.entries(result.fact.data).map(([k, g]) => `${kyivParts(k * 1000).date}: ${Object.keys(g).length} groups`);
+    console.log(`[OK] ${source.name} (${source.region}), schedule ${unchanged ? 'unchanged' : 'updated'}; ${days.join(', ')}`);
+  } catch (e) {
+    console.error(`[ERROR] ${e.message}`);
+    output = failed(record, e.message, now);
   }
-  const { result, source, unchanged } = await fallback(record, Date.now());
-  fs.writeFileSync(`${file}.tmp`, JSON.stringify(result, null, 2));
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(output, null, 2));
   fs.renameSync(`${file}.tmp`, file);
-  const days = Object.entries(result.fact.data).map(([k, g]) => `${kyivParts(k * 1000).date}: ${Object.keys(g).length} groups`);
-  console.log(`[OK] Fallback ${source.name} (${source.region}), schedule ${unchanged ? 'unchanged' : 'updated'}; ${days.join(', ')}`);
 }
 
-if (import.meta.main ?? process.argv[1]?.endsWith('fallback.mjs')) {
-  try {
-    await main();
-  } catch (e) {
-    console.warn(`[WARN] Fallback not applied: ${e.message}`);
-  }
-}
+if (import.meta.main ?? process.argv[1]?.endsWith('collect.mjs')) await main();
